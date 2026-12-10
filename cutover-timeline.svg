@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="450" viewBox="0 0 640 450" role="img" aria-labelledby="title description">
+  <title id="title">Planned merchant cutover and rollback</title>
+  <desc id="description">A starts on the legacy route. B starts on the new route while A's late result applies once. After rollback, C starts on the legacy route and B keeps its new-route reference.</desc>
+  <metadata>Original conceptual diagram for the iDEAL/Wero Cutover Replay project maintained by Pouria Jamali.</metadata>
+  <rect width="640" height="450" rx="22" fill="#101b30"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <rect x="26" y="22" width="96" height="27" rx="13" fill="#f8dc8b"/>
+    <text x="74" y="41" text-anchor="middle" font-size="15" font-weight="bold" fill="#261b06">PLANNED</text>
+    <text x="26" y="85" font-size="32" font-weight="bold" fill="#f8fafc">Merchant cutover replay</text>
+
+    <path d="M46 145 V386" fill="none" stroke="#536580" stroke-width="4"/>
+    <g font-size="19" font-weight="bold" text-anchor="middle" fill="#101b30">
+      <circle cx="46" cy="152" r="19" fill="#9fe9f4"/><text x="46" y="159">A</text>
+      <circle cx="46" cy="265" r="19" fill="#c6b5ff"/><text x="46" y="272">B</text>
+      <circle cx="46" cy="378" r="19" fill="#9fe9f4"/><text x="46" y="385">C</text>
+    </g>
+
+    <g fill="#1c2d47">
+      <rect x="79" y="108" width="535" height="98" rx="12"/>
+      <rect x="79" y="221" width="535" height="98" rx="12"/>
+      <rect x="79" y="334" width="535" height="98" rx="12"/>
+    </g>
+    <g font-size="24" font-weight="bold" fill="#f8fafc">
+      <text x="100" y="141">Before cutover</text>
+      <text x="100" y="254">After cutover</text>
+      <text x="100" y="367">After rollback</text>
+    </g>
+    <g font-size="21" fill="#dbe7f7">
+      <text x="100" y="168">Order A opens on the legacy route.</text>
+      <text x="100" y="192">Store A’s route version and reference.</text>
+      <text x="100" y="281">Order B opens on the new route.</text>
+      <text x="100" y="305">A’s late result applies once via legacy.</text>
+      <text x="100" y="394">Order C opens on the legacy route.</text>
+      <text x="100" y="418">Open order B keeps its new-route reference.</text>
+    </g>
+  </g>
+</svg>
