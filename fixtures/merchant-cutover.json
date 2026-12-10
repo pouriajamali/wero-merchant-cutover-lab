@@ -1,0 +1,13 @@
+{
+  "name": "Merchant cutover, late duplicate, and rollback",
+  "steps": [
+    { "at": "2026-11-02T09:00:00Z", "kind": "create", "merchant": "orchard", "order": "A", "amountMinor": 2490, "currency": "EUR" },
+    { "at": "2026-11-02T09:01:00Z", "kind": "flag", "merchant": "orchard", "route": "new-v2" },
+    { "at": "2026-11-02T09:02:00Z", "kind": "create", "merchant": "orchard", "order": "B", "amountMinor": 5700, "currency": "EUR" },
+    { "at": "2026-11-02T09:03:00Z", "kind": "delivery", "merchant": "orchard", "route": "legacy-v1", "reference": "L/orchard/A", "eventId": "final-A", "state": "paid" },
+    { "at": "2026-11-02T09:04:00Z", "kind": "delivery", "merchant": "orchard", "route": "legacy-v1", "reference": "L/orchard/A", "eventId": "final-A", "state": "paid" },
+    { "at": "2026-11-02T09:05:00Z", "kind": "flag", "merchant": "orchard", "route": "legacy-v1" },
+    { "at": "2026-11-02T09:06:00Z", "kind": "create", "merchant": "orchard", "order": "C", "amountMinor": 1030, "currency": "EUR" },
+    { "at": "2026-11-02T09:07:00Z", "kind": "lookup", "merchant": "orchard", "order": "B" }
+  ]
+}

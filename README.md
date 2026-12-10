@@ -1,28 +1,35 @@
 # iDEAL/Wero Cutover Replay
 
-**Planned · Design preview**
+A C# / .NET 10 lab for payments engineers reviewing a staged merchant migration. A merchant flag assigns routes to new orders. The replay shows why a late final payment must resolve against the order's original route and reference, even after a rollback.
 
-How do you roll out a new payment route for a merchant and still reconcile orders that were opened on the old one? This lab proposes a synthetic replay of a cutover, a late duplicate payment event, and a rollback.
+![Offline replay output showing orders A and C on legacy, order B on the new route, and one final effect after A's duplicate delivery.](docs/preview.webp)
 
-![Planned cutover timeline. Order A opens on the legacy route. During cutover, B opens on the new route and A's late result is applied once. After rollback, C opens on the legacy route while B keeps its new-route reference.](cutover-timeline.svg)
+## Reproduce the MVP
 
-## Proposed replay
+From the source root with .NET SDK 10.0.303:
 
-| Phase | Event | Expected result |
-| --- | --- | --- |
-| Before cutover | Create order A with the merchant's legacy route enabled. | A stores its original route version and payment reference. |
-| Cutover | Switch the merchant to the new route and create B. | B stores its new route version and reference. A's mapping is retained. |
-| Late delivery | Deliver A's final payment event twice while the new route is enabled. | Both deliveries resolve through A's original mapping. The final state transition is applied once. |
-| Rollback | Switch the merchant back to the legacy route and create C. | C takes the legacy route. Open order B is still traceable through its stored new-route mapping. |
+```sh
+dotnet run --project src/CutoverReplay -c Release -- replay fixtures/merchant-cutover.json fixtures/merchant-cutover.expected.json
+dotnet run --project src/CutoverReplay -c Release -- render fixtures/merchant-cutover.json fixtures/merchant-cutover.expected.json artifacts/cutover.html
+dotnet run --project tests/CutoverReplay.Tests -c Release
+```
 
-The merchant flag selects the route at order creation. Reconciliation resolves the recorded order reference through the stored route version. The replay would compare this with routing by the current flag, which can send A's late event to the wrong adapter after cutover.
+Open `artifacts/cutover.html` locally. Use the A, B and C filters to inspect each order and expand **Expected and actual JSON** to audit the result. The [Quickstart](docs/quickstart.md) includes commands, prerequisites and exit codes.
 
-## Feedback
+## What the replay proves
 
-Use [GitHub Issues](https://github.com/pouriajamali/wero-merchant-cutover-lab/issues) for design questions, scenario suggestions, and documentation bugs. For a scenario suggestion, include the order of events and the expected outcome using synthetic examples. Keep sensitive details out of public issues.
+| Event | Independent expectation |
+| --- | --- |
+| Create A, cut over the merchant, create B | A keeps `legacy-v1` / `L/orchard/A`. B takes `new-v2` / `N/orchard/B`. |
+| Deliver A's final payment twice while the flag is new | A is paid once. The current-flag comparator misses the legacy reference. |
+| Roll back, create C, then look up B | C takes `legacy-v1`. B is still open and traceable on `new-v2`. |
 
-## Context
+[v0.1.0 MVP](https://github.com/pouriajamali/wero-merchant-cutover-lab/releases/tag/v0.1.0) · [Fixture](fixtures/merchant-cutover.json) · [Expected evidence](fixtures/merchant-cutover.expected.json) · [Tests](tests/CutoverReplay.Tests/Program.cs) · [Routing ADR](docs/adr/0001-pin-routing.md) · [Original concept diagram](cutover-timeline.svg)
 
-The European Payments Initiative (EPI) described a phased rollout of Wero online payments for Dutch merchants beginning 26 October 2026. The proposed routing and event rules above are synthetic assumptions for this lab. [EPI rollout announcement](https://epicompany.eu/media-insights/epi-company-initiates-wero-roll-out-in-the-netherlands/)
+## Scope and feedback
 
-Author and maintainer · [Pouria Jamali](https://github.com/pouriajamali)
+The European Payments Initiative described a phased rollout of Wero online payments for Dutch merchants beginning 26 October 2026. The adapters, order states, event rules and data in this repo are synthetic. Each replay runs in one process with an injected UTC clock, integer minor units and no external payment connections. [EPI rollout announcement](https://epicompany.eu/media-insights/epi-company-initiates-wero-roll-out-in-the-netherlands/)
+
+Use [Issues](https://github.com/pouriajamali/wero-merchant-cutover-lab/issues) for design suggestions, documentation or replay bugs. Include the fixture and the expected event sequence, using synthetic values. Send security reports through the private route in [SECURITY.md](SECURITY.md).
+
+Author and maintainer · [Pouria Jamali](https://github.com/pouriajamali) · [MIT license](LICENSE)

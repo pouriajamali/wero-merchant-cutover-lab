@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>iDEAL/Wero Cutover Replay</title>
+<style>
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #0f1829; color: #f2f6ff; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(1100px, 100%); margin: auto; padding: 32px clamp(18px, 4vw, 48px); }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.1; letter-spacing: -.045em; }
+h2 { font-size: 1.25rem; }
+header { display: grid; gap: 12px; margin-bottom: 24px; }
+header p, .subtle, .when { color: #b9c9e0; }
+code, time { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+button { border: 1px solid #586b88; background: #172640; color: inherit; padding: 8px 16px; border-radius: 8px; font: inherit; cursor: pointer; }
+button[aria-pressed="true"] { background: #a5e7f2; color: #112338; border-color: #a5e7f2; font-weight: 700; }
+button:focus-visible, summary:focus-visible { outline: 3px solid #f5d583; outline-offset: 3px; }
+.orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 14px 0 28px; }
+.order, ol li, details, .extras article { border: 1px solid #334865; background: #17253c; padding: 12px 16px; border-radius: 10px; }
+.order strong { display: block; font-size: 1.05rem; }
+.legacy { color: #a5e7f2; }
+.new { color: #d3c7ff; }
+.pass { color: #aef2c3; }
+.fail { color: #ffc0ae; }
+ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+ol li { display: grid; grid-template-columns: 90px 1fr; gap: 12px; }
+.when { font-size: .92rem; }
+details { margin-top: 24px; }
+summary { cursor: pointer; font-weight: 700; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.extras:not([hidden]) { display: grid; gap: 10px; margin-top: 24px; }
+@media (max-width: 500px) { ol li { grid-template-columns: 1fr; gap: 2px; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Merchant cutover replay</h1>
+  <p id="scenario"></p>
+  <p id="result" role="status"></p>
+</header>
+<section aria-labelledby="orders-title">
+  <h2 id="orders-title">Order references at the end of the replay</h2>
+  <div class="orders" id="orders"></div>
+</section>
+<section aria-labelledby="timeline-title">
+  <h2 id="timeline-title">Timeline <span class="subtle">(UTC)</span></h2>
+  <nav id="filters" aria-label="Filter timeline by order"></nav>
+  <ol id="timeline"></ol>
+</section>
+<section class="extras" id="extras" aria-labelledby="extras-title" hidden>
+  <h2 id="extras-title">Rollout evidence</h2>
+</section>
+<details>
+  <summary>Expected and actual JSON</summary>
+  <pre id="evidence"></pre>
+</details>
+</main>
+<script type="application/json" id="replay-data">{{REPLAY_JSON}}</script>
+<script>
+'use strict';
+const report = JSON.parse(document.getElementById('replay-data').textContent);
+const { orders, timeline, effectCount } = report.actual;
+const get = id => document.getElementById(id);
+
+function add(parent, tag, text, className) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  parent.append(node);
+  return node;
+}
+
+get('scenario').textContent = report.scenario + ' · Synthetic fixture · v' + report.version;
+get('result').className = report.passed ? 'pass' : 'fail';
+get('result').textContent = (report.passed ? 'Expected equals actual' : 'Expected differs from actual') +
+  ' · ' + effectCount + ' final payment effect' + (effectCount === 1 ? '' : 's');
+get('evidence').textContent = JSON.stringify({ expected: report.expected, actual: report.actual }, null, 2);
+
+for (const order of orders) {
+  const card = add(get('orders'), 'article', '', 'order');
+  add(card, 'strong', 'Order ' + order.id + ' · ' + order.state);
+  add(card, 'code', order.reference, order.route === 'legacy-v1' ? 'legacy' : 'new');
+  add(card, 'p', order.route + ' · ' + order.merchant, 'subtle');
+}
+
+function describe(row) {
+  const context = ' · ' + row.effectCount + ' total effects';
+  const reference = row.reference ? ' · ' + row.reference : '';
+  switch (row.kind) {
+    case 'create':
+      if (row.outcome === 'existing') {
+        return ['Order ' + row.order + ' keeps its stored route',
+          'Original reference: ' + row.reference + '. Current merchant flag: ' + row.flag + '.'];
+      }
+      return ['Order ' + row.order + ' opens on ' + row.route,
+        'Merchant flag at creation: ' + row.flag + '. Stored reference: ' + row.reference + '.'];
+    case 'flag':
+      return ['Merchant flag → ' + row.flag, 'Only newly created orders follow this flag.'];
+    case 'delivery':
+      return ['Final delivery for ' + (row.order ?? row.reference) + ' · ' + row.outcome,
+        'Event route: ' + row.route + reference + '. Current-flag lookup: ' + row.naiveLookup + context + '.'];
+    case 'lookup':
+      return ['Order ' + row.order + ' lookup · ' + row.outcome,
+        'Stored route: ' + row.route + reference + '. Current merchant flag: ' + row.flag + '.'];
+    default:
+      return [row.kind + ' · ' + row.outcome, row.merchant + context + '.'];
+  }
+}
+
+const filters = [];
+function show(selected) {
+  for (const [button, id] of filters) button.setAttribute('aria-pressed', String(id === selected));
+  get('timeline').replaceChildren();
+  for (const row of timeline) {
+    const key = row.order ? row.merchant + '/' + row.order : null;
+    if (selected && (key === null ? !selected.startsWith(row.merchant + '/') : key !== selected)) continue;
+    const [title, reason] = describe(row);
+    const item = add(get('timeline'), 'li', '');
+    const timestamp = add(item, 'time', row.at.slice(11, 19), 'when');
+    timestamp.dateTime = row.at;
+    const description = add(item, 'div', '');
+    add(description, 'strong', title);
+    add(description, 'p', reason, 'subtle');
+  }
+}
+
+for (const [label, id] of [['All orders', null], ...orders.map(order => [
+  'Order ' + order.id + ' · ' + order.merchant, order.merchant + '/' + order.id
+])]) {
+  const button = add(get('filters'), 'button', label);
+  button.type = 'button';
+  button.addEventListener('click', () => show(id));
+  filters.push([button, id]);
+}
+
+show(null);
+</script>
+</body>
+</html>
