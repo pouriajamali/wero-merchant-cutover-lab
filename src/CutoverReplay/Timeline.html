@@ -108,6 +108,18 @@ function describe(row) {
     case 'lookup':
       return ['Order ' + row.order + ' lookup · ' + row.outcome,
         'Stored route: ' + row.route + reference + '. Current merchant flag: ' + row.flag + '.'];
+    case 'preflight':
+      return ['Preflight for ' + row.merchant + ' · ' + row.outcome,
+        row.preflight.openOrders + ' open · ' + row.preflight.missingMappings + ' missing mappings · ' +
+        row.preflight.versionMismatches + ' version mismatches'];
+    case 'dry-run':
+      return ['Order ' + row.order + ' dry-run · ' + row.outcome,
+        'Legacy ' + row.comparison.legacy.reference + ' · New ' + row.comparison.new.reference +
+        ' · Effects added: ' + row.comparison.effectsAdded + '.'];
+    case 'rollback':
+      return ['Rollback → ' + row.rollback.toRoute,
+        'Previous flag: ' + row.rollback.fromRoute + ' · ' + row.rollback.retainedOpenMappings.length +
+        ' open mappings retained · Effects added: ' + row.rollback.effectsAdded + '.'];
     default:
       return [row.kind + ' · ' + row.outcome, row.merchant + context + '.'];
   }
@@ -140,6 +152,20 @@ for (const [label, id] of [['All orders', null], ...orders.map(order => [
 }
 
 show(null);
+
+for (const row of timeline.filter(row => row.preflight || row.comparison || row.rollback)) {
+  const [title, reason] = describe(row);
+  const card = add(get('extras'), 'article', '');
+  add(card, 'strong', title);
+  add(card, 'p', reason, 'subtle');
+  if (row.comparison && row.comparison.differences.length) {
+    add(card, 'p', 'Different fields: ' + row.comparison.differences.join(', '), 'subtle');
+  }
+  if (row.rollback && row.rollback.retainedOpenMappings.length) {
+    add(card, 'p', 'Retained: ' + row.rollback.retainedOpenMappings.map(mapping => mapping.reference).join(', '), 'subtle');
+  }
+  get('extras').hidden = false;
+}
 </script>
 </body>
 </html>

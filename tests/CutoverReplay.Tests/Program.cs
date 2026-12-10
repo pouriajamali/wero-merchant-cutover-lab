@@ -12,7 +12,11 @@ var cases = new (string Name, Action Check)[]
     ("Conflicting replay and different-event terminal conflict keep the first result", Conflicts),
     ("Order retry after cutover preserves original mapping and UTC timestamp", OrderRetry),
     ("Reject invalid amount, currency and clock order", Validation),
-    ("CLI distinguishes pass, discrepancy and invalid input; HTML embeds JSON", CliContract)
+    ("CLI distinguishes pass, discrepancy and invalid input; HTML embeds JSON", CliContract),
+    ("Golden rollout fixture independently asserts hold, dry-run and rollback", RolloutGolden),
+    ("Preflight keeps merchant scope and separates missing from version mismatches", RolloutPreflight),
+    ("Dry-run never allocates orders or payment effects", RolloutComparison),
+    ("Rollback receipt preserves open references and repeated rollback adds no effects", RolloutRollback)
 };
 var failed = 0;
 foreach (var (name, check) in cases)
@@ -163,6 +167,83 @@ static void CliContract()
 }
 
 static Ledger NewLedger() => new(new ReplayClock { Now = DateTimeOffset.UnixEpoch });
+
+static void RolloutGolden()
+{
+    using var output = new StringWriter();
+    using var errors = new StringWriter();
+    Equal(0, Cli.Run(["replay", "fixtures/merchant-rollout.json", "fixtures/merchant-rollout.expected.json"], output, errors),
+        errors.ToString());
+    var actual = JsonNode.Parse(output.ToString())!["actual"]!;
+    var timeline = actual["timeline"]!;
+    Equal(1, (int)timeline[1]!["preflight"]!["missingMappings"]!);
+    Equal(1, (int)timeline[2]!["preflight"]!["versionMismatches"]!);
+    Equal(0, (int)timeline[5]!["comparison"]!["effectsAdded"]!);
+    Equal("N/orchard/B", (string?)timeline[10]!["rollback"]!["retainedOpenMappings"]![0]!["reference"]);
+    Equal(1, (int)actual["effectCount"]!);
+}
+
+static void RolloutPreflight()
+{
+    var ledger = NewLedger();
+    var a = ledger.Create("shop1", "A", 990, "EUR").Order;
+    var b = ledger.Create("shop1", "B", 990, "EUR").Order;
+    var c = ledger.Create("shop1", "C", 990, "EUR").Order;
+    ledger.Create("shop2", "A", 990, "EUR");
+    ledger.Deliver("shop1", c.Route, c.Reference, "E", "paid");
+    var observed = new MappingObservation[]
+    {
+        new("shop2", "A", a.Route, a.Reference),
+        new("shop1", "A", a.Route, "wrong-reference"),
+        new("shop1", "B", Routes.New, b.Reference),
+        new("shop1", "C", Routes.New, c.Reference)
+    };
+    var result = Rollout.Check(ledger, "shop1", observed);
+    Equal(2, result.OpenOrders);
+    Equal("A", result.MissingOrders.Single());
+    Equal("B", result.VersionMismatchOrders.Single());
+    Equal(false, result.Ready);
+    Equal(true, Rollout.Check(ledger, "shop2", null).Ready);
+    Equal(true, Rollout.Check(ledger, "shop1", null).Ready);
+    Equal(true, Rollout.Check(ledger, "unused", []).Ready);
+    Throws<ArgumentException>(() => Rollout.Check(ledger, "shop1",
+        [new("shop1", "A", a.Route, a.Reference), new("shop1", "A", Routes.New, a.Reference)]));
+}
+
+static void RolloutComparison()
+{
+    var ledger = NewLedger();
+    var a = ledger.Create("shop", "A", 990, "EUR").Order;
+    var same = Rollout.Compare(ledger, a, null);
+    Equal(true, same.Matches);
+    Equal("L/shop/A", same.Legacy.Reference);
+    Equal("N/shop/A", same.New.Reference);
+    var changed = Rollout.Compare(ledger, a, 991);
+    Equal("amountMinor", changed.Differences.Single());
+    Equal(0, changed.EffectsAdded);
+    Equal(a, ledger.Snapshot().Single());
+    Equal(a.Reference, ledger.ReadMappings().Single().Reference);
+    Equal("unmatched", ledger.Deliver("shop", Routes.New, same.New.Reference, "E", "paid").Outcome);
+    Equal(0, ledger.EffectCount);
+}
+
+static void RolloutRollback()
+{
+    var ledger = NewLedger();
+    ledger.SetFlag("shop", Routes.New);
+    ledger.SetFlag("other", Routes.New);
+    var b = ledger.Create("shop", "B", 990, "EUR").Order;
+    var receipt = Rollout.RestoreLegacy(ledger, "shop", "2026-11-02T09:05:00Z");
+    Equal(true, receipt.Changed);
+    Equal(Routes.New, receipt.FromRoute);
+    Equal(Routes.Legacy, receipt.ToRoute);
+    Equal(b.Reference, receipt.RetainedOpenMappings.Single().Reference);
+    Equal(Routes.Legacy, ledger.Create("shop", "C", 990, "EUR").Order.Route);
+    Equal(Routes.New, ledger.Flag("other"));
+    Equal(false, Rollout.RestoreLegacy(ledger, "shop", receipt.At).Changed);
+    Equal(0, receipt.EffectsAdded);
+    Equal("applied", ledger.Deliver("shop", b.Route, b.Reference, "E", "paid").Outcome);
+}
 
 static void Throws<T>(Action action) where T : Exception
 {

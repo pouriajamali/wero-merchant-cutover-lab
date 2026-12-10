@@ -95,6 +95,13 @@ internal sealed class Ledger
     public string NaiveLookup(string merchant, string reference) =>
         index.ContainsKey((merchant, Flag(merchant), reference)) ? "matched" : "unmatched";
 
+    public MappingObservation[] ReadMappings() => index.Select(pair =>
+        new MappingObservation(pair.Key.Merchant, pair.Value, pair.Key.Route, pair.Key.Reference)).ToArray();
+
+    public PaymentMapping Project(string route, Order order, long amountMinor) =>
+        new(order.Merchant, order.Id, route, adapters[route].CreateReference(order.Merchant, order.Id),
+            amountMinor, order.Currency);
+
     public (Order? Order, string Outcome) Deliver(
         string merchant, string route, string reference, string eventId, string state)
     {

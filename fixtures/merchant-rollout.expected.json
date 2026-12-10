@@ -1,0 +1,24 @@
+{
+  "timeline": [
+    {"at":"2026-11-02T09:00:00Z","kind":"create","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"assigned","order":"A","route":"legacy-v1","reference":"L/orchard/A"},
+    {"at":"2026-11-02T09:00:00Z","kind":"preflight","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"hold","preflight":{"openOrders":1,"missingMappings":1,"versionMismatches":0,"ready":false,"missingOrders":["A"],"versionMismatchOrders":[]}},
+    {"at":"2026-11-02T09:00:00Z","kind":"preflight","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"hold","preflight":{"openOrders":1,"missingMappings":0,"versionMismatches":1,"ready":false,"missingOrders":[],"versionMismatchOrders":["A"]}},
+    {"at":"2026-11-02T09:00:00Z","kind":"preflight","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"ready","preflight":{"openOrders":1,"missingMappings":0,"versionMismatches":0,"ready":true,"missingOrders":[],"versionMismatchOrders":[]}},
+    {"at":"2026-11-02T09:00:00Z","kind":"dry-run","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"match","order":"A","route":"legacy-v1","reference":"L/orchard/A","comparison":{"legacy":{"merchant":"orchard","order":"A","route":"legacy-v1","reference":"L/orchard/A","amountMinor":2490,"currency":"EUR"},"new":{"merchant":"orchard","order":"A","route":"new-v2","reference":"N/orchard/A","amountMinor":2490,"currency":"EUR"},"matches":true,"differences":[],"effectsAdded":0}},
+    {"at":"2026-11-02T09:00:00Z","kind":"dry-run","merchant":"orchard","flag":"legacy-v1","effectCount":0,"outcome":"mismatch","order":"A","route":"legacy-v1","reference":"L/orchard/A","comparison":{"legacy":{"merchant":"orchard","order":"A","route":"legacy-v1","reference":"L/orchard/A","amountMinor":2490,"currency":"EUR"},"new":{"merchant":"orchard","order":"A","route":"new-v2","reference":"N/orchard/A","amountMinor":2491,"currency":"EUR"},"matches":false,"differences":["amountMinor"],"effectsAdded":0}},
+    {"at":"2026-11-02T09:01:00Z","kind":"flag","merchant":"orchard","flag":"new-v2","effectCount":0,"outcome":"flag-set","route":"new-v2"},
+    {"at":"2026-11-02T09:02:00Z","kind":"create","merchant":"orchard","flag":"new-v2","effectCount":0,"outcome":"assigned","order":"B","route":"new-v2","reference":"N/orchard/B"},
+    {"at":"2026-11-02T09:03:00Z","kind":"delivery","merchant":"orchard","flag":"new-v2","effectCount":1,"outcome":"applied","order":"A","route":"legacy-v1","reference":"L/orchard/A","naiveLookup":"unmatched"},
+    {"at":"2026-11-02T09:04:00Z","kind":"delivery","merchant":"orchard","flag":"new-v2","effectCount":1,"outcome":"duplicate","order":"A","route":"legacy-v1","reference":"L/orchard/A","naiveLookup":"unmatched"},
+    {"at":"2026-11-02T09:05:00Z","kind":"rollback","merchant":"orchard","flag":"legacy-v1","effectCount":1,"outcome":"restored","rollback":{"at":"2026-11-02T09:05:00Z","merchant":"orchard","fromRoute":"new-v2","toRoute":"legacy-v1","changed":true,"retainedOpenMappings":[{"merchant":"orchard","order":"B","route":"new-v2","reference":"N/orchard/B"}],"effectsAdded":0}},
+    {"at":"2026-11-02T09:06:00Z","kind":"create","merchant":"orchard","flag":"legacy-v1","effectCount":1,"outcome":"assigned","order":"C","route":"legacy-v1","reference":"L/orchard/C"},
+    {"at":"2026-11-02T09:07:00Z","kind":"lookup","merchant":"orchard","flag":"legacy-v1","effectCount":1,"outcome":"open","order":"B","route":"new-v2","reference":"N/orchard/B"},
+    {"at":"2026-11-02T09:07:00Z","kind":"preflight","merchant":"orchard","flag":"legacy-v1","effectCount":1,"outcome":"ready","preflight":{"openOrders":2,"missingMappings":0,"versionMismatches":0,"ready":true,"missingOrders":[],"versionMismatchOrders":[]}}
+  ],
+  "orders": [
+    {"merchant":"orchard","id":"A","route":"legacy-v1","reference":"L/orchard/A","amountMinor":2490,"currency":"EUR","createdAt":"2026-11-02T09:00:00+00:00","state":"paid"},
+    {"merchant":"orchard","id":"B","route":"new-v2","reference":"N/orchard/B","amountMinor":5700,"currency":"EUR","createdAt":"2026-11-02T09:02:00+00:00","state":"open"},
+    {"merchant":"orchard","id":"C","route":"legacy-v1","reference":"L/orchard/C","amountMinor":1030,"currency":"EUR","createdAt":"2026-11-02T09:06:00+00:00","state":"open"}
+  ],
+  "effectCount": 1
+}

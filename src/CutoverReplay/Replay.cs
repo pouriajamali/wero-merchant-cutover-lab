@@ -10,11 +10,13 @@ internal sealed record Fixture(string Name, Step[] Steps);
 internal sealed record Step(
     string At, string Kind, string Merchant, string? Order = null, string? Route = null,
     string? Reference = null, string? EventId = null, string? State = null,
-    long? AmountMinor = null, string? Currency = null);
+    long? AmountMinor = null, string? Currency = null, MappingObservation[]? ObservedMappings = null,
+    long? CandidateAmountMinor = null);
 
 internal sealed record TimelineRow(
     string At, string Kind, string Merchant, string Flag, int EffectCount, string Outcome,
-    string? Order = null, string? Route = null, string? Reference = null, string? NaiveLookup = null);
+    string? Order = null, string? Route = null, string? Reference = null, string? NaiveLookup = null,
+    Preflight? Preflight = null, MappingComparison? Comparison = null, RollbackReceipt? Rollback = null);
 
 internal sealed record Actual(IReadOnlyList<TimelineRow> Timeline, IReadOnlyList<Order> Orders, int EffectCount);
 internal sealed record Report(string Version, string Scenario, bool Passed, JsonNode Expected, JsonNode Actual);
@@ -73,6 +75,9 @@ internal static class Replay
         Order? order = null;
         string outcome;
         string? naive = null;
+        Preflight? preflight = null;
+        MappingComparison? comparison = null;
+        RollbackReceipt? rollback = null;
         switch (step.Kind)
         {
             case "create":
@@ -96,12 +101,26 @@ internal static class Replay
                 order = ledger.Lookup(step.Merchant, Need(step.Order, "order"));
                 outcome = order.State;
                 break;
+            case "preflight":
+                preflight = Rollout.Check(ledger, step.Merchant, step.ObservedMappings);
+                outcome = preflight.Ready ? "ready" : "hold";
+                break;
+            case "dry-run":
+                order = ledger.Lookup(step.Merchant, Need(step.Order, "order"));
+                comparison = Rollout.Compare(ledger, order, step.CandidateAmountMinor);
+                outcome = comparison.Matches ? "match" : "mismatch";
+                break;
+            case "rollback":
+                rollback = Rollout.RestoreLegacy(ledger, step.Merchant, step.At);
+                outcome = rollback.Changed ? "restored" : "already-legacy";
+                break;
             default:
                 throw new ArgumentException($"Unknown step kind: {step.Kind}.");
         }
 
         return new TimelineRow(step.At, step.Kind, step.Merchant, ledger.Flag(step.Merchant), ledger.EffectCount,
-            outcome, order?.Id, order?.Route ?? step.Route, order?.Reference ?? step.Reference, naive);
+            outcome, order?.Id, order?.Route ?? step.Route, order?.Reference ?? step.Reference,
+            naive, preflight, comparison, rollback);
     }
 
     private static string Need(string? value, string field) =>
