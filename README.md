@@ -1,5 +1,7 @@
 # iDEAL/Wero Cutover Replay
 
+Maintained by [Pouria Jamali](https://github.com/pouriajamali) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
 A C# / .NET 10 lab for payments engineers reviewing a staged merchant migration. A merchant flag assigns routes to new orders. The replay shows why a late final payment must resolve against the order's original route and reference, even after a rollback.
 
 ![Offline rollout replay showing A paid on legacy, B open on the new route and C open on legacy, with one final effect and preflight hold and ready results.](docs/preview.webp)
@@ -31,7 +33,7 @@ The upgrade adds preflight for each merchant. The rollout owner waits for zero o
 | [v0.1.0 MVP](https://github.com/pouriajamali/wero-merchant-cutover-lab/releases/tag/v0.1.0) | [Fixture](fixtures/merchant-cutover.json) · [Expected result](fixtures/merchant-cutover.expected.json) · [Routing ADR](docs/adr/0001-pin-routing.md) |
 | [v0.2.0 rollout controls](https://github.com/pouriajamali/wero-merchant-cutover-lab/releases/tag/v0.2.0) | [Fixture](fixtures/merchant-rollout.json) · [Expected result](fixtures/merchant-rollout.expected.json) · [Rollout ADR](docs/adr/0002-rollout-evidence.md) |
 
-[Tests](tests/CutoverReplay.Tests/Program.cs) · [Original concept diagram](cutover-timeline.svg) · [Article draft and resume line](docs/promotion.md)
+[Tests](tests/CutoverReplay.Tests/Program.cs) · [Original concept diagram](cutover-timeline.svg) · [Case study](docs/promotion.md)
 
 ## Scope and feedback
 
