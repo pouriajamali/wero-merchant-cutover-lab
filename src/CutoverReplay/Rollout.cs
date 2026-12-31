@@ -87,5 +87,5 @@ internal static class Rollout
     }
 
     private static Order[] OpenOrders(Ledger ledger, string merchant) =>
-        ledger.Snapshot().Where(order => order.Merchant == merchant && order.State == "open").ToArray();
+        ledger.Snapshot().Where(order => order.Merchant == merchant && (order.State is "open" or "unknown")).ToArray();
 }

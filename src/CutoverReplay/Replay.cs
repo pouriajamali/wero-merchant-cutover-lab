@@ -6,19 +6,23 @@ using System.Text.Json.Serialization;
 
 namespace CutoverReplay;
 
-internal sealed record Fixture(string Name, Step[] Steps);
+internal sealed record Fixture(string Name, Step[] Steps, bool IncludePayments = false);
 internal sealed record Step(
     string At, string Kind, string Merchant, string? Order = null, string? Route = null,
     string? Reference = null, string? EventId = null, string? State = null,
     long? AmountMinor = null, string? Currency = null, MappingObservation[]? ObservedMappings = null,
     long? CandidateAmountMinor = null);
 
+internal sealed record DeliveryEvidence(string EventId, string Route, string Reference, string State, string? AssertedOrder);
+
 internal sealed record TimelineRow(
     string At, string Kind, string Merchant, string Flag, int EffectCount, string Outcome,
     string? Order = null, string? Route = null, string? Reference = null, string? NaiveLookup = null,
-    Preflight? Preflight = null, MappingComparison? Comparison = null, RollbackReceipt? Rollback = null);
+    Preflight? Preflight = null, MappingComparison? Comparison = null, RollbackReceipt? Rollback = null,
+    DeliveryEvidence? Delivery = null);
 
-internal sealed record Actual(IReadOnlyList<TimelineRow> Timeline, IReadOnlyList<Order> Orders, int EffectCount);
+internal sealed record Actual(IReadOnlyList<TimelineRow> Timeline, IReadOnlyList<Order> Orders, int EffectCount,
+    IReadOnlyList<Payment>? Payments = null);
 internal sealed record Report(string Version, string Scenario, bool Passed, JsonNode Expected, JsonNode Actual);
 
 internal sealed class ReplayClock : TimeProvider
@@ -64,13 +68,14 @@ internal static class Replay
             clock.Now = at;
             last = at;
             Ledger.RequireIdentifier(step.Merchant, "merchant");
-            timeline.Add(Execute(step, ledger));
+            timeline.Add(Execute(step, ledger, fixture.IncludePayments));
         }
 
-        return new Actual(timeline, ledger.Snapshot(), ledger.EffectCount);
+        return new Actual(timeline, ledger.Snapshot(), ledger.EffectCount,
+            fixture.IncludePayments ? ledger.Payments : null);
     }
 
-    private static TimelineRow Execute(Step step, Ledger ledger)
+    private static TimelineRow Execute(Step step, Ledger ledger, bool includePayments)
     {
         Order? order = null;
         string outcome;
@@ -78,6 +83,7 @@ internal static class Replay
         Preflight? preflight = null;
         MappingComparison? comparison = null;
         RollbackReceipt? rollback = null;
+        DeliveryEvidence? delivery = null;
         switch (step.Kind)
         {
             case "create":
@@ -93,9 +99,13 @@ internal static class Replay
                 break;
             case "delivery":
                 var reference = Need(step.Reference, "reference");
+                var route = Routes.Require(step.Route);
+                var eventId = Need(step.EventId, "eventId");
+                var state = Need(step.State, "state");
                 naive = ledger.NaiveLookup(step.Merchant, reference);
-                (order, outcome) = ledger.Deliver(step.Merchant, Routes.Require(step.Route), reference,
-                    Need(step.EventId, "eventId"), Need(step.State, "state"));
+                (order, outcome) = ledger.Deliver(step.Merchant, route, reference, eventId, state, step.Order);
+                if (includePayments)
+                    delivery = new DeliveryEvidence(eventId, route, reference, state, step.Order);
                 break;
             case "lookup":
                 order = ledger.Lookup(step.Merchant, Need(step.Order, "order"));
@@ -120,7 +130,7 @@ internal static class Replay
 
         return new TimelineRow(step.At, step.Kind, step.Merchant, ledger.Flag(step.Merchant), ledger.EffectCount,
             outcome, order?.Id, order?.Route ?? step.Route, order?.Reference ?? step.Reference,
-            naive, preflight, comparison, rollback);
+            naive, preflight, comparison, rollback, delivery);
     }
 
     private static string Need(string? value, string field) =>

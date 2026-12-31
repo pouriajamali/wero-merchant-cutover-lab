@@ -16,7 +16,11 @@ var cases = new (string Name, Action Check)[]
     ("Golden rollout fixture independently asserts hold, dry-run and rollback", RolloutGolden),
     ("Preflight keeps merchant scope and separates missing from version mismatches", RolloutPreflight),
     ("Dry-run never allocates orders or payment effects", RolloutComparison),
-    ("Rollback receipt preserves open references and repeated rollback adds no effects", RolloutRollback)
+    ("Rollback receipt preserves open references and repeated rollback adds no effects", RolloutRollback),
+    ("Two round trips match the independent timeline and unique final payment rows", RoundTrips),
+    ("A conflicting order claim leaves the right reference and event key usable", ReferenceConflict),
+    ("Unknown stays unresolved, reserves the delivery key and can settle under a new key", UnknownDelivery),
+    ("Final failure and payment are immutable, but only payment enters the report", PaymentRows)
 };
 var failed = 0;
 foreach (var (name, check) in cases)
@@ -243,6 +247,72 @@ static void RolloutRollback()
     Equal(false, Rollout.RestoreLegacy(ledger, "shop", receipt.At).Changed);
     Equal(0, receipt.EffectsAdded);
     Equal("applied", ledger.Deliver("shop", b.Route, b.Reference, "E", "paid").Outcome);
+}
+
+static void RoundTrips()
+{
+    using var output = new StringWriter();
+    using var errors = new StringWriter();
+    Equal(0, Cli.Run(["replay", "fixtures/merchant-round-trips.json", "fixtures/merchant-round-trips.expected.json"],
+        output, errors), errors.ToString());
+    var actual = JsonNode.Parse(output.ToString())!["actual"]!;
+    var rows = actual["payments"]!.AsArray();
+    Equal("A,B,D", string.Join(",", rows.Select(row => (string?)row!["order"])));
+    Equal("L/orchard/A,N/orchard/B,N/orchard/D", string.Join(",", rows.Select(row => (string?)row!["reference"])));
+    Equal("failed", (string?)actual["orders"]![2]!["state"]);
+    Equal("unknown", (string?)actual["orders"]![4]!["state"]);
+    Equal(4, (int)actual["effectCount"]!);
+}
+
+static void ReferenceConflict()
+{
+    var ledger = NewLedger();
+    var a = ledger.Create("shop", "A", 1, "EUR").Order;
+    var b = ledger.Create("shop", "B", 2, "EUR").Order;
+    Equal("reference-conflict", ledger.Deliver("shop", a.Route, a.Reference, "E", "paid", "B").Outcome);
+    Equal("unmatched", ledger.Deliver("shop", Routes.New, b.Reference, "E", "paid", "B").Outcome);
+    Equal("open", ledger.Lookup("shop", "A").State);
+    Equal("open", ledger.Lookup("shop", "B").State);
+    Equal(0, ledger.Payments.Count);
+    Equal("applied", ledger.Deliver("shop", b.Route, b.Reference, "E", "paid", "B").Outcome);
+    Equal("delivery-conflict", ledger.Deliver("shop", a.Route, a.Reference, "E", "paid", "A").Outcome);
+    Equal("open", ledger.Lookup("shop", "A").State);
+    Equal(b.Reference, ledger.Payments.Single().Reference);
+}
+
+static void UnknownDelivery()
+{
+    var ledger = NewLedger();
+    ledger.SetFlag("shop", Routes.New);
+    var b = ledger.Create("shop", "B", 420, "EUR").Order;
+    Equal("unknown", ledger.Deliver("shop", b.Route, b.Reference, "E", "unknown").Outcome);
+    Equal(1, Rollout.Check(ledger, "shop", []).MissingMappings);
+    Equal(b.Reference, Rollout.RestoreLegacy(ledger, "shop", "2026-11-03T09:00:00Z")
+        .RetainedOpenMappings.Single().Reference);
+    Equal("duplicate", ledger.Deliver("shop", b.Route, b.Reference, "E", "unknown").Outcome);
+    Equal("delivery-conflict", ledger.Deliver("shop", b.Route, b.Reference, "E", "paid").Outcome);
+    Equal("unknown", ledger.Lookup("shop", "B").State);
+    Equal(0, ledger.EffectCount);
+    Equal(0, ledger.Payments.Count);
+    Equal("applied", ledger.Deliver("shop", b.Route, b.Reference, "E2", "paid").Outcome);
+    Equal("state-conflict", ledger.Deliver("shop", b.Route, b.Reference, "E3", "unknown").Outcome);
+    Equal("paid", ledger.Lookup("shop", "B").State);
+    Equal(1, ledger.Payments.Count);
+}
+
+static void PaymentRows()
+{
+    var ledger = NewLedger();
+    var a = ledger.Create("shop", "A", long.MaxValue, "EUR").Order;
+    var b = ledger.Create("shop", "B", 1, "EUR").Order;
+    Throws<ArgumentException>(() => ledger.Deliver("shop", a.Route, a.Reference, "A1", "pending"));
+    Equal("applied", ledger.Deliver("shop", a.Route, a.Reference, "A1", "paid").Outcome);
+    Equal("already-final", ledger.Deliver("shop", a.Route, a.Reference, "A2", "paid").Outcome);
+    Equal("applied", ledger.Deliver("shop", b.Route, b.Reference, "B1", "failed").Outcome);
+    Equal("state-conflict", ledger.Deliver("shop", b.Route, b.Reference, "B2", "paid").Outcome);
+    Equal(2, ledger.EffectCount);
+    Equal(new Payment("shop", "A", a.Route, a.Reference, long.MaxValue, "EUR", "A1", DateTimeOffset.UnixEpoch),
+        ledger.Payments.Single());
 }
 
 static void Throws<T>(Action action) where T : Exception

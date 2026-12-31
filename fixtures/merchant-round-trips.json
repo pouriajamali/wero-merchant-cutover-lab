@@ -1,0 +1,31 @@
+{
+  "name": "Two cutovers and rollbacks with late payment deliveries",
+  "includePayments": true,
+  "steps": [
+    {"at":"2026-11-03T09:00:00Z","kind":"create","merchant":"orchard","order":"A","amountMinor":2490,"currency":"EUR"},
+    {"at":"2026-11-03T09:00:01Z","kind":"flag","merchant":"orchard","route":"new-v2"},
+    {"at":"2026-11-03T09:00:02Z","kind":"create","merchant":"orchard","order":"B","amountMinor":5700,"currency":"EUR"},
+    {"at":"2026-11-03T09:00:03Z","kind":"delivery","merchant":"orchard","order":"A","route":"legacy-v1","reference":"L/orchard/A","eventId":"shared","state":"paid"},
+    {"at":"2026-11-03T09:00:04Z","kind":"delivery","merchant":"orchard","order":"A","route":"legacy-v1","reference":"L/orchard/A","eventId":"shared","state":"paid"},
+    {"at":"2026-11-03T09:00:05Z","kind":"rollback","merchant":"orchard"},
+    {"at":"2026-11-03T09:00:06Z","kind":"create","merchant":"orchard","order":"C","amountMinor":1030,"currency":"EUR"},
+    {"at":"2026-11-03T09:00:07Z","kind":"delivery","merchant":"orchard","order":"B","route":"new-v2","reference":"N/orchard/B","eventId":"b-unknown","state":"unknown"},
+    {"at":"2026-11-03T09:00:08Z","kind":"delivery","merchant":"orchard","order":"B","route":"new-v2","reference":"N/orchard/B","eventId":"b-unknown","state":"paid"},
+    {"at":"2026-11-03T09:00:09Z","kind":"delivery","merchant":"orchard","order":"B","route":"new-v2","reference":"N/orchard/B","eventId":"shared","state":"paid"},
+    {"at":"2026-11-03T09:00:10Z","kind":"flag","merchant":"orchard","route":"new-v2"},
+    {"at":"2026-11-03T09:00:11Z","kind":"create","merchant":"orchard","order":"D","amountMinor":8920,"currency":"EUR"},
+    {"at":"2026-11-03T09:00:12Z","kind":"delivery","merchant":"orchard","order":"C","route":"legacy-v1","reference":"L/orchard/A","eventId":"c-final","state":"paid"},
+    {"at":"2026-11-03T09:00:13Z","kind":"delivery","merchant":"orchard","order":"C","route":"legacy-v1","reference":"L/orchard/C","eventId":"c-final","state":"failed"},
+    {"at":"2026-11-03T09:00:14Z","kind":"rollback","merchant":"orchard"},
+    {"at":"2026-11-03T09:00:15Z","kind":"create","merchant":"orchard","order":"E","amountMinor":1100,"currency":"EUR"},
+    {"at":"2026-11-03T09:00:16Z","kind":"delivery","merchant":"orchard","order":"D","route":"new-v2","reference":"N/orchard/D","eventId":"d-final","state":"paid"},
+    {"at":"2026-11-03T09:00:17Z","kind":"delivery","merchant":"orchard","order":"D","route":"new-v2","reference":"N/orchard/D","eventId":"d-final","state":"paid"},
+    {"at":"2026-11-03T09:00:18Z","kind":"delivery","merchant":"orchard","order":"D","route":"new-v2","reference":"N/orchard/D","eventId":"d-retry","state":"paid"},
+    {"at":"2026-11-03T09:00:19Z","kind":"delivery","merchant":"orchard","order":"D","route":"new-v2","reference":"N/orchard/D","eventId":"d-contradiction","state":"failed"},
+    {"at":"2026-11-03T09:00:20Z","kind":"delivery","merchant":"orchard","order":"E","route":"legacy-v1","reference":"L/orchard/E","eventId":"e-unknown","state":"unknown"},
+    {"at":"2026-11-03T09:00:21Z","kind":"delivery","merchant":"orchard","order":"E","route":"legacy-v1","reference":"L/orchard/E","eventId":"e-unknown","state":"unknown"},
+    {"at":"2026-11-03T09:00:22Z","kind":"delivery","merchant":"orchard","route":"legacy-v1","reference":"L/orchard/missing","eventId":"unmatched","state":"paid"},
+    {"at":"2026-11-03T09:00:23Z","kind":"delivery","merchant":"orchard","order":"C","route":"legacy-v1","reference":"L/orchard/C","eventId":"c-contradiction","state":"paid"},
+    {"at":"2026-11-03T09:00:24Z","kind":"preflight","merchant":"orchard"}
+  ]
+}

@@ -21,6 +21,8 @@ button { border: 1px solid #586b88; background: #172640; color: inherit; padding
 button[aria-pressed="true"] { background: #a5e7f2; color: #112338; border-color: #a5e7f2; font-weight: 700; }
 button:focus-visible, summary:focus-visible { outline: 3px solid #f5d583; outline-offset: 3px; }
 .orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; margin: 14px 0 28px; }
+#payment-summary { margin-bottom: 28px; }
+#payments { margin: 8px 0 0; padding-left: 22px; }
 .order, ol li, details, .extras article { border: 1px solid #334865; background: #17253c; padding: 12px 16px; border-radius: 10px; }
 .order strong { display: block; font-size: 1.05rem; }
 .legacy { color: #a5e7f2; }
@@ -44,6 +46,11 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   <p id="scenario"></p>
   <p id="result" role="status"></p>
 </header>
+<section id="payment-summary" aria-labelledby="payments-title" hidden>
+  <h2 id="payments-title">Recorded payments</h2>
+  <p class="subtle" id="payment-count"></p>
+  <ul id="payments"></ul>
+</section>
 <section aria-labelledby="orders-title">
   <h2 id="orders-title">Order references at the end of the replay</h2>
   <div class="orders" id="orders"></div>
@@ -64,8 +71,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 <script type="application/json" id="replay-data">{{REPLAY_JSON}}</script>
 <script>
 'use strict';
-const report = JSON.parse(document.getElementById('replay-data').textContent);
-const { orders, timeline, effectCount } = report.actual;
+const replayJson = document.getElementById('replay-data').textContent;
+const report = JSON.parse(replayJson);
+const { orders, timeline, effectCount, payments } = report.actual;
 const get = id => document.getElementById(id);
 
 function add(parent, tag, text, className) {
@@ -79,8 +87,17 @@ function add(parent, tag, text, className) {
 get('scenario').textContent = report.scenario + ' · Synthetic fixture · v' + report.version;
 get('result').className = report.passed ? 'pass' : 'fail';
 get('result').textContent = (report.passed ? 'Expected equals actual' : 'Expected differs from actual') +
-  ' · ' + effectCount + ' final payment effect' + (effectCount === 1 ? '' : 's');
-get('evidence').textContent = JSON.stringify({ expected: report.expected, actual: report.actual }, null, 2);
+  ' · ' + effectCount + ' terminal transition' + (effectCount === 1 ? '' : 's');
+get('evidence').textContent = replayJson;
+
+if (payments) {
+  get('payment-summary').hidden = false;
+  get('payment-count').textContent = payments.length + (payments.length === 1 ? ' paid order' : ' paid orders');
+  for (const payment of payments) {
+    const item = add(get('payments'), 'li', 'Order ' + payment.order + ' · ' + payment.merchant + ' · ');
+    add(item, 'code', payment.reference);
+  }
+}
 
 for (const order of orders) {
   const card = add(get('orders'), 'article', '', 'order');
@@ -103,6 +120,13 @@ function describe(row) {
     case 'flag':
       return ['Merchant flag → ' + row.flag, 'Only newly created orders follow this flag.'];
     case 'delivery':
+      if (row.delivery) {
+        const event = row.delivery;
+        const claim = event.assertedOrder ? ' · Asserted order ' + event.assertedOrder : '';
+        const match = row.order ? ' · Pinned order ' + row.order + reference : '';
+        return ['Delivery ' + event.eventId + ' · ' + event.state + ' · ' + row.outcome,
+          event.route + ' · ' + event.reference + claim + match + context];
+      }
       return ['Final delivery for ' + (row.order ?? row.reference) + ' · ' + row.outcome,
         'Event route: ' + row.route + reference + '. Current-flag lookup: ' + row.naiveLookup + context + '.'];
     case 'lookup':
@@ -131,7 +155,10 @@ function show(selected) {
   get('timeline').replaceChildren();
   for (const row of timeline) {
     const key = row.order ? row.merchant + '/' + row.order : null;
-    if (selected && (key === null ? !selected.startsWith(row.merchant + '/') : key !== selected)) continue;
+    const asserted = row.delivery?.assertedOrder;
+    const assertedKey = asserted ? row.merchant + '/' + asserted : null;
+    if (selected && !selected.startsWith(row.merchant + '/')) continue;
+    if (selected && (key || assertedKey) && selected !== key && selected !== assertedKey) continue;
     const [title, reason] = describe(row);
     const item = add(get('timeline'), 'li', '');
     const timestamp = add(item, 'time', row.at.slice(11, 19), 'when');

@@ -34,6 +34,9 @@ internal sealed record Order(
     long AmountMinor, string Currency, DateTimeOffset CreatedAt, string State = "open");
 
 internal sealed record Delivery(string Reference, string State);
+internal sealed record Payment(
+    string Merchant, string Order, string Route, string Reference, long AmountMinor,
+    string Currency, string EventId, DateTimeOffset PaidAt);
 
 internal sealed class Ledger
 {
@@ -47,10 +50,12 @@ internal sealed class Ledger
     private readonly Dictionary<(string Merchant, string Id), Order> orders = [];
     private readonly Dictionary<(string Merchant, string Route, string Reference), string> index = [];
     private readonly Dictionary<(string Merchant, string Route, string Id), Delivery> deliveries = [];
+    private readonly List<Payment> payments = [];
 
     public Ledger(TimeProvider clock) => this.clock = clock;
 
     public int EffectCount { get; private set; }
+    public IReadOnlyList<Payment> Payments => payments.AsReadOnly();
 
     public IReadOnlyList<Order> Snapshot() => orders.Values
         .OrderBy(order => order.Merchant, StringComparer.Ordinal)
@@ -103,31 +108,42 @@ internal sealed class Ledger
             amountMinor, order.Currency);
 
     public (Order? Order, string Outcome) Deliver(
-        string merchant, string route, string reference, string eventId, string state)
+        string merchant, string route, string reference, string eventId, string state, string? assertedOrder = null)
     {
         RequireIdentifier(merchant, "merchant");
         RequireIdentifier(eventId, "eventId");
         Routes.Require(route);
-        if (state is not ("paid" or "failed"))
-            throw new ArgumentException("A final state must be paid or failed.");
+        if (state is not ("paid" or "failed" or "unknown"))
+            throw new ArgumentException("A delivery state must be paid, failed, or unknown.");
+        if (assertedOrder is not null)
+            RequireIdentifier(assertedOrder, "delivery order");
 
         if (!index.TryGetValue((merchant, route, reference), out var id))
             return (null, "unmatched");
 
         var order = Lookup(merchant, id);
+        if (assertedOrder is not null && assertedOrder != order.Id)
+            return (order, "reference-conflict");
+
         var key = (merchant, route, eventId);
         var delivery = new Delivery(reference, state);
         if (deliveries.TryGetValue(key, out var previous))
             return (order, previous == delivery ? "duplicate" : "delivery-conflict");
 
-        // A mapped delivery owns its ID even when the order is already final.
+        // A consistently mapped delivery owns its ID even when the order is already final.
         deliveries.Add(key, delivery);
-        if (order.State != "open")
+        if (order.State is "paid" or "failed")
             return (order, order.State == state ? "already-final" : "state-conflict");
 
         order = order with { State = state };
         orders[(merchant, id)] = order;
+        if (state == "unknown")
+            return (order, "unknown");
+
         EffectCount++;
+        if (state == "paid")
+            payments.Add(new Payment(merchant, order.Id, order.Route, order.Reference,
+                order.AmountMinor, order.Currency, eventId, clock.GetUtcNow()));
         return (order, "applied");
     }
 
